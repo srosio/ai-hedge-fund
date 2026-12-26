@@ -1,0 +1,23 @@
+name: One-time hosted public-data diagnostic
+on:
+  push:
+    branches: [main]
+    paths: ['hedge_fund/market_research/engine.py']
+permissions:
+  contents: read
+jobs:
+  test-and-diagnose:
+    if: github.repository == 'srosio/ai-hedge-fund' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Add hosted market research pilot and verify public data'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -e . 'pytest>=7.4,<8'
+      - run: python -m pytest hedge_fund/market_research -q
+      - name: Verify public-data pipeline without credentials
+        run: python -m hedge_fund.market_research --mode diagnostics --recipient research/report-recipient.pem
