@@ -103,7 +103,7 @@ def test_independent_ai_calls_and_validated_evidence():
             self.calls+=1
             return '{"state":"observed","summary":"invented","uncertainty":"none","evidence_ids":["invented"]}'
     bad=Bad();report=run(NOW,bad,observed)
-    assert bad.calls==1 and report["ai_status"]=="stopped"
+    assert bad.calls==1 and report["ai_status"]=="stopped" and report["ai_failure_code"]=="validation"
     assert all(x["metadata"]["method"]!="AI" for a in report["assets"].values() for x in a["views"])
 
 def test_liquidations_not_positioning():
@@ -141,7 +141,7 @@ def test_gemini_hard_cap_no_retry_or_fallback():
         return Resp()
     c=GeminiClient("x"*30,True,post=post)
     report=run(NOW,c,observed)
-    assert c.calls==1 and report["ai_status"]=="stopped"
+    assert c.calls==1 and report["ai_status"]=="stopped" and report["ai_failure_code"]=="quota"
     assert called[0][0].startswith("https://generativelanguage.googleapis.com/v1beta/models/")
     assert called[0][1]["allow_redirects"] is False
     assert "x"*30 not in json.dumps(report)

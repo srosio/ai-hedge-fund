@@ -40,7 +40,7 @@ def main():
         chunks=[encoded[i:i+900] for i in range(0,len(encoded),900)]
         for i,c in enumerate(chunks):
             print(f"SEALED_REPORT {i+1}/{len(chunks)} {c}")
-    print("RESEARCH_STATUS "+json.dumps({"simulation_state":report.get("simulation",{}).get("state"),"mode":report["mode"],"ai_calls":report["ai_calls"],"ai_status":report["ai_status"],
+    print("RESEARCH_STATUS "+json.dumps({"simulation_state":report.get("simulation",{}).get("state"),"ai_failure_code":report.get("ai_failure_code"),"mode":report["mode"],"ai_calls":report["ai_calls"],"ai_status":report["ai_status"],
         "assets":{k:{"state":v["state"],"available_facts":len(v["facts"]),"ai_views":sum(x["metadata"]["method"]=="AI" for x in v["views"])} for k,v in report["assets"].items()}}))
 if __name__=="__main__":
     main()

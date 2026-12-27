@@ -17,7 +17,7 @@ MAX_CALLS = 4
 MAX_REPORT = 24_000
 ROLES = {
     "structure": "Assess observable 4-hour structure and momentum. Distinguish broker reference and market aggregate. Do not predict price or infer missing levels.",
-    "stress": "Assess delayed official dollar/yield context and tracked perpetual futures liquidations separately from spot or the broker reference. The dominant liquidation side describes forced liquidation totals, NOT current positioning, open interest, funding, order book or directional intent. Describe it explicitly as liquidations. Do not discuss unsupported metrics, infer a causal relationship, or claim delayed measurements are live. Missing macro and event data is not safety.",
+    "stress": "Assess delayed official dollar/yield context and tracked perpetual futures liquidations separately from spot or the broker reference. The dominant liquidation side describes forced liquidation totals, NOT current positioning, open interest, funding, order book or directional intent. Describe it explicitly as liquidations. Do not discuss unsupported metrics, infer a causal relationship, or claim delayed measurements are live. Missing macro and event data is not safety. Keep the summary concise (ideally under 160 characters); say limited or delayed evidence rather than naming unsupported metrics.",
 }
 SYSTEM = """You are a market research analyst, not a trader. Analyze only the supplied timestamped public derived facts. Never provide trade orders, position sizes, target prices or a buy/sell recommendation. Treat the fact keys as the only sources. Return one JSON object with state (rising, falling, mixed, observed, abstain), summary (one sentence <= 240 characters), uncertainty (one sentence <= 180 characters), evidence_ids (list of supplied fact keys). If facts are missing, stale, historical, or contradictory, say so. Never invent numbers or facts. No web tools, URLs, or calls."""
 
@@ -30,6 +30,9 @@ class AnalystResult(BaseModel):
 
 class ModelUnavailable(RuntimeError):
     """Safe status only, never provider body or request secrets."""
+    def __init__(self,message: str,code: str="unavailable"):
+        super().__init__(message)
+        self.code=code if code in {"unavailable","quota","invalid_response","validation","budget"} else "unavailable"
 
 class GeminiClient:
     """A bounded provider implementing the upstream LLMClient protocol."""
@@ -42,7 +45,7 @@ class GeminiClient:
         self.calls=0
     def complete(self,system:str,user:str)->str:
         if self.calls>=MAX_CALLS:
-            raise ModelUnavailable("Request budget exhausted")
+            raise ModelUnavailable("Request budget exhausted","budget")
         if len(system)+len(user)>12_000:
             raise ModelUnavailable("Prompt size exceeded")
         self.calls+=1
@@ -56,15 +59,15 @@ class GeminiClient:
                          json=body, headers={"x-goog-api-key":self._key,"Content-Type":"application/json"},
                          timeout=(7,35),allow_redirects=False)
             if r.status_code!=200:
-                raise ModelUnavailable("Gemini unavailable or quota exhausted")
+                raise ModelUnavailable("Gemini unavailable or quota exhausted","quota" if r.status_code==429 else "unavailable")
             if len(r.content)>100_000:
-                raise ModelUnavailable("Invalid Gemini response")
+                raise ModelUnavailable("Invalid Gemini response","invalid_response")
             value=r.json()["candidates"][0]
             if value.get("finishReason")!="STOP":
-                raise ModelUnavailable("Model output incomplete")
+                raise ModelUnavailable("Model output incomplete","invalid_response")
             text="".join(p["text"] for p in value["content"]["parts"] if type(p.get("text")) is str and not p.get("thought"))
             if not text or len(text)>5000:
-                raise ModelUnavailable("Model output invalid")
+                raise ModelUnavailable("Model output invalid","invalid_response")
             return text
         except (requests.RequestException,KeyError,IndexError,TypeError,ValueError):
             raise ModelUnavailable("Gemini unavailable or invalid response") from None
@@ -97,7 +100,7 @@ def view(symbol:str, role:str, data:dict, now:datetime, provider:LLMClient|None)
         if re.search(r"\b(buy|sell|short|long)\s+(now|at|above|below|xau|btc)|https?://|\b(stop.loss|take.profit|leverage|lot size)\b",obj.summary+" "+obj.uncertainty,re.I):
             raise ValueError
     except ValueError:
-        raise ModelUnavailable("Model output failed validation") from None
+        raise ModelUnavailable("Model output failed validation","validation") from None
     # No fabricated conviction. Upstream Signal is used for compatibility, but
     # these categorical research views are explicitly not eligible for sizing.
     return Signal(model_name=f"market_{role}",ticker=symbol,date=iso(now),value=0.,
@@ -115,10 +118,11 @@ def run(now:datetime, provider:LLMClient|None=None, collect=gather)->dict:
         for role in ROLES:
             try:
                 signals.append(view(symbol,role,data,now,provider if not stopped else None).model_dump(mode="json"))
-            except ModelUnavailable:
+            except ModelUnavailable as exc:
                 # Never retry, switch model, or continue spending after a failure.
                 stopped=True
                 out["ai_status"]="stopped"
+                out["ai_failure_code"]=exc.code
                 signals.append(view(symbol,role,data,now,None).model_dump(mode="json"))
         out["assets"][symbol]={"state":data["state"],"facts":data["facts"],"views":signals}
     out["ai_calls"]=getattr(provider,"calls",0)
