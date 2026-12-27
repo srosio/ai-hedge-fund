@@ -21,6 +21,7 @@ concurrency:
 jobs:
   test:
     if: github.repository == 'srosio/ai-hedge-fund' && github.ref == 'refs/heads/main'
+    environment: dev
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:

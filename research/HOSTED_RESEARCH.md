@@ -45,7 +45,7 @@ mode. Original terminal commands remain available for their separate purposes.
   account eligibility and quota can vary. Never enable billing or paid
   fallback for this pilot. Only public derived facts are sent to the free API;
   its free tier may use submissions to improve the service.
-- Under repository Actions secrets, save the key as `GEMINI_API_KEY` only.
+- Under the repository's `dev` environment secrets, save the key as `GEMINI_API_KEY` only.
   Do not paste it into issues, commits, logs, or chat.
 - Actions → Gold and Bitcoin research pilot → Run workflow (main).
   Start in `diagnostics` (no AI requests). Then use `research` and check
