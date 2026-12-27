@@ -37,6 +37,20 @@ mode. Original terminal commands remain available for their separate purposes.
    The current pilot does **not** claim full Gold/BTC portfolio/backtest
    support, 24/7 monitoring, or automatic trade actions.
 
+## Historical portfolio replay
+
+The `--simulate` flag evaluates two illustrative deterministic fixed rules on
+synchronized completed 4H Gold and Bitcoin candles. Analyst prose is never
+converted to sizing. The original portfolio blender, RiskLimits, order builder
+and SimBroker operate on virtual micro-lots (0.01 oz and 0.0001 BTC), with a
+hypothetical $10,000 starting balance, long-only caps, and an assumed 10 bps
+half-spread per side. Decisions at a completed close fill only at a later
+contiguous observed close. Gaps invalidate pending orders; no holiday fills are
+invented. Stop-out stays latched. The report contains derived NAV/aggregate
+metrics and bounded simulated-fill history, not raw candles. The short rolling
+sample is an engineering exercise, not evidence of a profitable strategy or a
+persistent live paper account. No additional AI calls are used for replay.
+
 ## Setup and run
 
 - Create a dedicated **unbilled free-tier** Gemini project in Google AI Studio.
@@ -66,7 +80,7 @@ mode. Original terminal commands remain available for their separate purposes.
 Local development in the existing virtual environment:
 ```
 python -m pytest hedge_fund/market_research -q
-python -m hedge_fund.market_research --mode diagnostics --output /tmp/market-report.json
+python -m hedge_fund.market_research --mode diagnostics --simulate --output /tmp/market-report.json
 ```
 The explicit output option is only for private local use. Do not add the
 result file to a public repo.

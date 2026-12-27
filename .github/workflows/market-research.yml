@@ -37,12 +37,12 @@ jobs:
         run: openssl pkey -pubin -in research/report-recipient.pem -noout
       - name: Hosted public-data diagnostic
         if: inputs.mode == 'diagnostics'
-        run: python -m hedge_fund.market_research --mode diagnostics --recipient research/report-recipient.pem
+        run: python -m hedge_fund.market_research --mode diagnostics --simulate --recipient research/report-recipient.pem
       - name: Bounded AI research
         if: inputs.mode == 'research' && inputs.free_only_confirmed == true
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python -m hedge_fund.market_research --mode research --free-only-confirmed --recipient research/report-recipient.pem
+        run: python -m hedge_fund.market_research --mode research --free-only-confirmed --simulate --recipient research/report-recipient.pem
       - name: Reject unconfirmed AI research
         if: inputs.mode == 'research' && inputs.free_only_confirmed != true
         run: |
