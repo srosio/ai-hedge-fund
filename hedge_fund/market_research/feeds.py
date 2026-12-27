@@ -281,9 +281,11 @@ def liquidations(data: Any, symbol: str, now: datetime) -> dict:
     row=matches[0]
     if not all(number(row.get(k),0,1e15) for k in ("long","short")):
         raise Unavailable("Invalid liquidation totals")
-    return {"at":iso(at),"source":"Marketlight (CC BY 4.0), tracked perpetual futures, separate from broker reference",
-            "long_heavy": "long" if row["long"]>row["short"] else "short" if row["short"]>row["long"] else "balanced",
-            "total_24h_usd":round(row["long"]+row["short"],2)}
+    return {"at":iso(at),"source":"Marketlight (CC BY 4.0), tracked perpetual futures liquidation totals, separate from broker reference",
+            "dominant_liquidation_side": "long" if row["long"]>row["short"] else "short" if row["short"]>row["long"] else "balanced",
+            "long_liquidations_24h_usd":round(row["long"],2),
+            "short_liquidations_24h_usd":round(row["short"],2),
+            "total_liquidations_24h_usd":round(row["long"]+row["short"],2)}
 
 def gather(now: datetime, fetch=get_json, macro_fetch=fetch_macro) -> dict:
     """No account data; only the fixed public endpoints. Missing never means zero."""

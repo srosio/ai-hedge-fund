@@ -17,7 +17,7 @@ MAX_CALLS = 4
 MAX_REPORT = 24_000
 ROLES = {
     "structure": "Assess observable 4-hour structure and momentum. Distinguish broker reference and market aggregate. Do not predict price or infer missing levels.",
-    "stress": "Assess delayed official dollar/yield context and tracked perpetual futures stress separately from spot or the broker reference. Do not claim delayed measurements are live or infer a causal relationship. Missing macro and event data is not safety.",
+    "stress": "Assess delayed official dollar/yield context and tracked perpetual futures liquidations separately from spot or the broker reference. The dominant liquidation side describes forced liquidation totals, NOT current positioning, open interest, funding, order book or directional intent. Describe it explicitly as liquidations. Do not discuss unsupported metrics, infer a causal relationship, or claim delayed measurements are live. Missing macro and event data is not safety.",
 }
 SYSTEM = """You are a market research analyst, not a trader. Analyze only the supplied timestamped public derived facts. Never provide trade orders, position sizes, target prices or a buy/sell recommendation. Treat the fact keys as the only sources. Return one JSON object with state (rising, falling, mixed, observed, abstain), summary (one sentence <= 240 characters), uncertainty (one sentence <= 180 characters), evidence_ids (list of supplied fact keys). If facts are missing, stale, historical, or contradictory, say so. Never invent numbers or facts. No web tools, URLs, or calls."""
 
@@ -88,6 +88,10 @@ def view(symbol:str, role:str, data:dict, now:datetime, provider:LLMClient|None)
             raise ValueError
         if role=="stress" and obj.state not in ("observed","mixed","abstain"):
             raise ValueError
+        # The stress feed reports forced liquidations, not outstanding positions.
+        # Fail closed rather than publish unsupported claims about these metrics.
+        if role=="stress" and re.search(r"\b(positioning|open[- ]interest|funding(?:[- ]rates?)?|order[- ]books?|net[- ]exposure|long[- ]short[- ]ratio)\b",obj.summary+" "+obj.uncertainty,re.I):
+            raise ValueError
         # Reject directive-looking outputs and links, not merely instructions
         # to the model. These reports never leave the research pipeline as orders.
         if re.search(r"\b(buy|sell|short|long)\s+(now|at|above|below|xau|btc)|https?://|\b(stop.loss|take.profit|leverage|lot size)\b",obj.summary+" "+obj.uncertainty,re.I):
@@ -102,7 +106,7 @@ def view(symbol:str, role:str, data:dict, now:datetime, provider:LLMClient|None)
 
 def run(now:datetime, provider:LLMClient|None=None, collect=gather)->dict:
     assets=collect(now)
-    out={"schema_version":1,"generated_at":iso(now),"expires_at":iso(now+timedelta(hours=4)),
+    out={"schema_version":2,"generated_at":iso(now),"expires_at":iso(now+timedelta(hours=4)),
          "mode":"research" if provider else "diagnostics","research_only":True,"assets":{},"ai_status":"disabled" if provider is None else "ready"}
     stopped=False
     for symbol in ASSETS:

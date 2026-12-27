@@ -56,8 +56,13 @@ def test_structure_completed_only_and_stale():
 def test_marketlight_freshness_and_instrument_separation():
     assert marketlight_momentum(momentum(),NOW)["rsi_4h"]==65
     with pytest.raises(Unavailable): marketlight_momentum(momentum(NOW-timedelta(hours=1)),NOW)
-    assert liquidations(liq(),"XAUUSD",NOW)["total_24h_usd"]==30
-    assert liquidations(liq(),"BTCUSD",NOW)["total_24h_usd"]==30000
+    assert liquidations(liq(),"XAUUSD",NOW)["total_liquidations_24h_usd"]==30
+    assert liquidations(liq(),"BTCUSD",NOW)["total_liquidations_24h_usd"]==30000
+    fact=liquidations(liq(),"BTCUSD",NOW)
+    assert fact["dominant_liquidation_side"]=="short"
+    assert fact["long_liquidations_24h_usd"]==10000
+    assert fact["short_liquidations_24h_usd"]==20000
+    assert "long_heavy" not in fact
     with pytest.raises(Unavailable): liquidations(liq(NOW-timedelta(hours=1)),"BTCUSD",NOW)
     def fetch(url):
         if "liquidations" in url:return liq()
@@ -69,8 +74,8 @@ def test_marketlight_freshness_and_instrument_separation():
     assert data["BTCUSD"]["state"]=="observed" # market aggregate remains available even if broker closed
 
 def observed(now):
-    return {"XAUUSD":{"state":"observed","facts":{"completed_4h":{"live":True,"trend":"rising"},"perpetual_stress":{"total_24h_usd":100}}},
-            "BTCUSD":{"state":"observed","facts":{"market_momentum":{"hour_change_pct":1},"perpetual_stress":{"total_24h_usd":200}}}}
+    return {"XAUUSD":{"state":"observed","facts":{"completed_4h":{"live":True,"trend":"rising"},"perpetual_stress":{"total_liquidations_24h_usd":100}}},
+            "BTCUSD":{"state":"observed","facts":{"market_momentum":{"hour_change_pct":1},"perpetual_stress":{"total_liquidations_24h_usd":200}}}}
 class Model:
     model="fake"
     def __init__(self):self.calls=0
@@ -81,7 +86,7 @@ class Model:
 
 def test_no_ai_in_diagnostic_or_closed():
     report=run(NOW,None,observed)
-    assert report["ai_calls"]==0
+    assert report["schema_version"]==2 and report["ai_calls"]==0
     assert all(x["metadata"]["abstained"] for a in report["assets"].values() for x in a["views"])
     def closed(now):
         r=observed(now);r["XAUUSD"]["state"]="closed";return r
@@ -100,6 +105,30 @@ def test_independent_ai_calls_and_validated_evidence():
     bad=Bad();report=run(NOW,bad,observed)
     assert bad.calls==1 and report["ai_status"]=="stopped"
     assert all(x["metadata"]["method"]!="AI" for a in report["assets"].values() for x in a["views"])
+
+def test_liquidations_not_positioning():
+    from hedge_fund.market_research.engine import view
+    data={"state":"observed","facts":{"perpetual_stress":liquidations(liq(),"BTCUSD",NOW)}}
+    class Stress(Model):
+        def __init__(self, summary, uncertainty="Coverage is limited."):
+            super().__init__()
+            self.summary=summary
+            self.uncertainty=uncertainty
+        def complete(self, system, user):
+            self.calls+=1
+            payload=json.loads(user)
+            assert "NOT current positioning" in payload["role"]
+            assert payload["facts"]["perpetual_stress"]["dominant_liquidation_side"]=="short"
+            return json.dumps({"state":"observed","summary":self.summary,"uncertainty":self.uncertainty,"evidence_ids":["perpetual_stress"]})
+    good=Stress("Tracked short-side liquidations exceeded long-side liquidations.")
+    assert view("BTCUSD","stress",data,NOW,good).metadata["method"]=="AI"
+    for summary, uncertainty in [
+        ("Tracked perpetual futures show short-heavy positioning.", "Limited evidence."),
+        ("Open interest is rising.", "Limited evidence."),
+        ("Liquidations were short-heavy.", "Funding rates indicate conviction."),
+    ]:
+        with pytest.raises(ModelUnavailable):
+            view("BTCUSD","stress",data,NOW,Stress(summary,uncertainty))
 
 def test_gemini_hard_cap_no_retry_or_fallback():
     with pytest.raises(ModelUnavailable):GeminiClient("x"*30,False)
